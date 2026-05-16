@@ -1,36 +1,6 @@
 # Market Insights
 
-Full-stack market data platform: React frontend, FastAPI gateway (api_server), FastAPI market-data service, Keycloak OIDC.
-
-## Stack
-
-| Component      | Tech                          | Port |
-|----------------|-------------------------------|------|
-| Keycloak       | quay.io/keycloak/keycloak:24  | 8080 |
-| api_server     | FastAPI (gateway)             | 8000 |
-| market-data    | FastAPI (market data)         | 8001 |
-| frontend       | React + Vite                  | 5173 |
-
-## Quick Start
-
-```bash
-cp .env.example .env
-docker compose up --build
-```
-
-Open http://localhost:5173 and sign in with:
-- **Username:** testuser
-- **Password:** testpass
-
-## Environment Variables
-
-See `.env.example` for all variables. Copy to `.env` before running.
-
-Key variables:
-- `KEYCLOAK_ISSUER` — public Keycloak URL (used to validate JWT `iss` claim)
-- `KEYCLOAK_JWKS_URL` — internal Keycloak URL (api_server fetches JWKS over Docker network)
-- `PRICING_ENGINE_URL` — internal market-data URL
-- `VITE_*` — frontend config, embedded by Vite at dev-server start
+Full-stack market data platform: React frontend with OIDC login, FastAPI gateway, FastAPI market-data service backed by CoinGecko, and Keycloak for authentication.
 
 ## Architecture
 
@@ -38,47 +8,176 @@ Key variables:
 Browser
   │  Auth Code + PKCE
   ▼
-Keycloak :8080
-  │  JWT
+Keycloak :8080  ──────────────────────────────────┐
+  │  JWT (RS256)                                   │ JWKS endpoint
+  ▼                                                │
+React Frontend :5173                               │
+  │  GET /api/asset/{symbol}                       │
+  │  Authorization: Bearer <token>                 │
+  ▼                                                │
+api_server :8000  ◄──── validates JWT via ─────────┘
+  │  GET /market/{symbol}  (internal Docker network)
   ▼
-React Frontend :5173
-  │  GET /api/asset/{symbol}   Bearer <token>
-  ▼
-api_server :8000  (validates JWT, proxies request)
-  │  GET /market/{symbol}      internal
-  ▼
-market-data :8001  (fetches + normalizes market data)
+market-data :8001  ──► CoinGecko free API (no key required)
 ```
 
-## API
+| Component   | Tech                          | Port |
+|-------------|-------------------------------|------|
+| Keycloak    | quay.io/keycloak/keycloak:24  | 8080 |
+| api_server  | FastAPI (JWT gateway)         | 8000 |
+| market-data | FastAPI (CoinGecko adapter)   | 8001 |
+| frontend    | React + Vite + react-oidc-context | 5173 |
 
-### api_server
+## Public API — CoinGecko
+
+market-data uses the [CoinGecko free `/simple/price` endpoint](https://docs.coingecko.com/reference/simple-price). No API key is required. The service normalises the response into a consistent `AssetSnapshot` shape and caches results for 60 seconds to stay well within CoinGecko's rate limits. Requests are retried up to 3× with exponential backoff via `tenacity`.
+
+CoinGecko was chosen because it is free, requires no registration, supports all major crypto assets, and returns market cap and 24 h change in a single request.
+
+## Quick Start
+
+### 1. Clone and configure
+
+```bash
+git clone <repo-url>
+cd market-insights
+cp .env.example .env
+# Edit .env — set KEYCLOAK_ADMIN and KEYCLOAK_ADMIN_PASSWORD
+```
+
+### 2. Start all services
+
+```bash
+docker compose up --build
+```
+
+Keycloak takes ~30 s to start. The other services wait for it via `healthcheck`.
+
+The `market-insights` realm is imported automatically from `keycloak/realm.json` on first boot. It includes:
+- Client: `frontend` (public, Auth Code + PKCE)
+- User: `testuser` / `testpass`
+
+### 3. Open the app
+
+Go to **http://localhost:5173** and sign in with `testuser` / `testpass`.
+
+## Environment Variables
+
+Only two variables are needed in `.env`:
+
+| Variable                  | Description                            |
+|---------------------------|----------------------------------------|
+| `KEYCLOAK_ADMIN`          | Keycloak admin console username        |
+| `KEYCLOAK_ADMIN_PASSWORD` | Keycloak admin console password        |
+
+All other configuration is set directly in `docker-compose.yml`:
+
+| Variable              | Service     | Value (Docker network)                                                    |
+|-----------------------|-------------|---------------------------------------------------------------------------|
+| `KEYCLOAK_JWKS_URL`   | api_server  | `http://keycloak:8080/realms/market-insights/protocol/openid-connect/certs` |
+| `KEYCLOAK_ISSUER`     | api_server  | `http://localhost:8080/realms/market-insights`                            |
+| `PRICING_ENGINE_URL`  | api_server  | `http://market-data:8001`                                                 |
+| `VITE_KEYCLOAK_URL`   | frontend    | `http://localhost:8080`                                                   |
+| `VITE_KEYCLOAK_REALM` | frontend    | `market-insights`                                                         |
+| `VITE_KEYCLOAK_CLIENT_ID` | frontend | `frontend`                                                               |
+| `VITE_API_URL`        | frontend    | `http://localhost:8000`                                                   |
+
+## API Reference
+
+### api_server (authenticated gateway)
 
 ```
 GET /health
-GET /api/asset/{symbol}   # requires Authorization: Bearer <token>
+→ {"status": "ok", "service": "api_server"}
+
+GET /api/asset/{symbol}
+Headers: Authorization: Bearer <access_token>
+→ AssetSnapshot JSON
 ```
 
 ### market-data (internal)
 
 ```
 GET /health
+→ {"status": "ok", "service": "market-data"}
+
 GET /market/{symbol}
+→ AssetSnapshot JSON
+```
+
+`symbol` can be a ticker (`BTC`, `ETH`, `SOL`, `DOGE`, `ADA`) or a CoinGecko ID (`bitcoin`, `ethereum`, …).
+
+### AssetSnapshot schema
+
+```json
+{
+  "symbol": "BTC",
+  "name": "Btc",
+  "price_usd": 67432.10,
+  "change_24h_pct": 2.34,
+  "market_cap_usd": 1327000000000,
+  "source": "coingecko",
+  "last_updated": "2025-01-15T12:00:00+00:00"
+}
+```
+
+## Example curl Requests
+
+### Get a token from Keycloak
+
+```bash
+TOKEN=$(curl -s -X POST \
+  http://localhost:8080/realms/market-insights/protocol/openid-connect/token \
+  -d grant_type=password \
+  -d client_id=frontend \
+  -d username=testuser \
+  -d password=testpass \
+  | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+```
+
+### Fetch market data via the gateway
+
+```bash
+# Known ticker
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/asset/BTC
+
+# CoinGecko native ID also works
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/asset/ethereum
+
+# Unknown symbol → 404
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/asset/notarealcoin
+```
+
+### Direct market-data service (no auth)
+
+```bash
+curl http://localhost:8001/market/SOL
+curl http://localhost:8001/health
 ```
 
 ## Local Development (without Docker)
 
 ```bash
 # market-data
-cd market-data && pip install -r requirements.txt
+cd market-data
+pip install -r requirements.txt
 uvicorn app.main:app --port 8001 --reload
 
-# api_server
-cd api_server && pip install -r requirements.txt
+# api_server (in a separate terminal)
+cd api_server
+pip install -r requirements.txt
 uvicorn app.main:app --port 8000 --reload
 
-# frontend
-cd frontend && npm install && npm run dev
+# frontend (in a separate terminal)
+cd frontend
+npm install
+npm run dev
 ```
 
-Set environment variables in your shell or a local `.env` file before running.
+Set `KEYCLOAK_ISSUER`, `KEYCLOAK_JWKS_URL`, and `PRICING_ENGINE_URL` in your shell or a local `.env` file before starting api_server. The defaults in `config.py` point to the Docker network names, so override them for local runs:
+
+```bash
+export KEYCLOAK_ISSUER=http://localhost:8080/realms/market-insights
+export KEYCLOAK_JWKS_URL=http://localhost:8080/realms/market-insights/protocol/openid-connect/certs
+export PRICING_ENGINE_URL=http://localhost:8001
+```
