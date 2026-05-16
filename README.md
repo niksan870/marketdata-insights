@@ -1,14 +1,14 @@
 # Market Insights
 
-Full-stack market data platform: React frontend, FastAPI gateway (service-a), FastAPI pricing engine (service-b), Keycloak OIDC.
+Full-stack market data platform: React frontend, FastAPI gateway (api_server), FastAPI market-data service, Keycloak OIDC.
 
 ## Stack
 
 | Component      | Tech                          | Port |
 |----------------|-------------------------------|------|
 | Keycloak       | quay.io/keycloak/keycloak:24  | 8080 |
-| service-a      | FastAPI (api_server / gateway)| 8000 |
-| service-b      | FastAPI (pricing_engine)      | 8001 |
+| api_server     | FastAPI (gateway)             | 8000 |
+| market-data    | FastAPI (market data)         | 8001 |
 | frontend       | React + Vite                  | 5173 |
 
 ## Quick Start
@@ -28,8 +28,8 @@ See `.env.example` for all variables. Copy to `.env` before running.
 
 Key variables:
 - `KEYCLOAK_ISSUER` — public Keycloak URL (used to validate JWT `iss` claim)
-- `KEYCLOAK_JWKS_URL` — internal Keycloak URL (service-a fetches JWKS over Docker network)
-- `PRICING_ENGINE_URL` — internal service-b URL
+- `KEYCLOAK_JWKS_URL` — internal Keycloak URL (api_server fetches JWKS over Docker network)
+- `PRICING_ENGINE_URL` — internal market-data URL
 - `VITE_*` — frontend config, embedded by Vite at dev-server start
 
 ## Architecture
@@ -42,39 +42,39 @@ Keycloak :8080
   │  JWT
   ▼
 React Frontend :5173
-  │  GET /api/market/{symbol}   Bearer <token>
+  │  GET /api/asset/{symbol}   Bearer <token>
   ▼
-service-a :8000  (validates JWT, proxies request)
-  │  GET /pricing/{symbol}      internal
+api_server :8000  (validates JWT, proxies request)
+  │  GET /market/{symbol}      internal
   ▼
-service-b :8001  (fetches + normalizes market data)
+market-data :8001  (fetches + normalizes market data)
 ```
 
 ## API
 
-### service-a
+### api_server
 
 ```
 GET /health
-GET /api/market/{symbol}   # requires Authorization: Bearer <token>
+GET /api/asset/{symbol}   # requires Authorization: Bearer <token>
 ```
 
-### service-b (internal)
+### market-data (internal)
 
 ```
 GET /health
-GET /pricing/{symbol}
+GET /market/{symbol}
 ```
 
 ## Local Development (without Docker)
 
 ```bash
-# service-b
-cd service-b && pip install -r requirements.txt
+# market-data
+cd market-data && pip install -r requirements.txt
 uvicorn app.main:app --port 8001 --reload
 
-# service-a
-cd service-a && pip install -r requirements.txt
+# api_server
+cd api_server && pip install -r requirements.txt
 uvicorn app.main:app --port 8000 --reload
 
 # frontend
