@@ -70,6 +70,23 @@ Only two variables are needed in `.env`:
 | `KEYCLOAK_ADMIN`          | Keycloak admin console username        |
 | `KEYCLOAK_ADMIN_PASSWORD` | Keycloak admin console password        |
 
+### Optional: AI-powered summaries
+
+| Variable       | Description                                      | Default |
+|----------------|--------------------------------------------------|---------|
+| `AI_PROVIDER`  | `openai`, `anthropic`, or `none` (disabled)      | `none`  |
+| `AI_API_KEY`   | API key for the chosen provider                  | (empty) |
+| `AI_MODEL`     | Model override (e.g. `gpt-4o-mini`, `claude-haiku-4-5-20251001`) | auto    |
+
+When `AI_PROVIDER=none` (default), the app works normally — the AI summary section is simply hidden. To enable it, add the variables to your `.env`:
+
+```bash
+AI_PROVIDER=anthropic
+AI_API_KEY=sk-ant-...
+```
+
+AI summaries are only generated when `ai=true` is passed as a query parameter (used by watchlist items). Search results never trigger AI calls. Results are cached separately with a 60s TTL.
+
 All other configuration is set directly in `docker-compose.yml`:
 
 | Variable              | Service     | Value (Docker network)                                                    |
@@ -90,9 +107,9 @@ All other configuration is set directly in `docker-compose.yml`:
 GET /health
 → {"status": "ok", "service": "api_server"}
 
-GET /api/asset/{symbol}
+GET /api/asset/{symbol}[?ai=true]
 Headers: Authorization: Bearer <access_token>
-→ AssetSnapshot JSON
+→ AssetSnapshot JSON (AI fields included only when ai=true and AI_PROVIDER is configured)
 ```
 
 ### market-data (internal)
@@ -101,8 +118,8 @@ Headers: Authorization: Bearer <access_token>
 GET /health
 → {"status": "ok", "service": "market-data"}
 
-GET /market/{symbol}
-→ AssetSnapshot JSON
+GET /market/{symbol}[?ai=true]
+→ AssetSnapshot JSON (AI fields included only when ai=true and AI_PROVIDER is configured)
 ```
 
 `symbol` can be a ticker (`BTC`, `ETH`, `SOL`, `DOGE`, `ADA`) or a CoinGecko ID (`bitcoin`, `ethereum`, …).
@@ -117,9 +134,14 @@ GET /market/{symbol}
   "change_24h_pct": 2.34,
   "market_cap_usd": 1327000000000,
   "source": "coingecko",
-  "last_updated": "2025-01-15T12:00:00+00:00"
+  "last_updated": "2025-01-15T12:00:00+00:00",
+  "sentiment": "bullish",
+  "ai_summary": "Bitcoin shows strong momentum...",
+  "ai_disclaimer": "AI-generated summary — not financial advice."
 }
 ```
+
+The `sentiment`, `ai_summary`, and `ai_disclaimer` fields are `null` when `AI_PROVIDER=none`.
 
 ## Example curl Requests
 
