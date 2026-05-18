@@ -54,9 +54,9 @@ async def suggest(q: str, user: dict = Depends(get_current_user)):
 
 
 @app.get("/api/asset/{symbol}")
-async def get_asset(symbol: str, id: str | None = Query(None), user: dict = Depends(get_current_user)):
+async def get_asset(symbol: str, id: str | None = Query(None), ai: bool = Query(False), user: dict = Depends(get_current_user)):
     sym = symbol.upper()
-    cache_key = id or sym
+    cache_key = (id or sym, ai)
     now = time.time()
 
     if cache_key in _cache:
@@ -66,7 +66,11 @@ async def get_asset(symbol: str, id: str | None = Query(None), user: dict = Depe
 
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
-            params = {"id": id} if id else {}
+            params: dict = {}
+            if id:
+                params["id"] = id
+            if ai:
+                params["ai"] = "true"
             resp = await client.get(f"{settings.pricing_engine_url}/market/{sym}", params=params)
         except httpx.RequestError:
             raise HTTPException(status_code=503, detail="Market data service unavailable")

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from tenacity import RetryError, retry, retry_if_exception, stop_after_attempt, wait_exponential
 
+from .ai import generate_summary
 from .config import settings
 from .db import init_coins_db, resolve_id, seed_from_coingecko, suggest as db_suggest
 
@@ -46,6 +47,9 @@ class AssetSnapshot(BaseModel):
     market_cap_usd: float | None
     source: str
     last_updated: str
+    sentiment: str | None = None
+    ai_summary: str | None = None
+    ai_disclaimer: str | None = None
 
 
 def _is_retryable(exc: BaseException) -> bool:
@@ -82,12 +86,13 @@ async def suggest(q: str = Query(min_length=2, max_length=50)):
 
 
 @app.get("/market/{symbol}", response_model=AssetSnapshot)
-async def get_snapshot(symbol: str, id: str | None = Query(None)):
+async def get_snapshot(symbol: str, id: str | None = Query(None), ai: bool = Query(False)):
     coingecko_id = id or resolve_id(symbol) or symbol.lower()
+    cache_key = (coingecko_id, ai)
     now = time.time()
 
-    if coingecko_id in _cache:
-        snapshot, fetched_at = _cache[coingecko_id]
+    if cache_key in _cache:
+        snapshot, fetched_at = _cache[cache_key]
         if now - fetched_at < CACHE_TTL:
             return snapshot
 
@@ -106,14 +111,26 @@ async def get_snapshot(symbol: str, id: str | None = Query(None)):
         raise HTTPException(status_code=404, detail=f"Symbol '{symbol}' not found on CoinGecko")
 
     coin = raw[coingecko_id]
+    if not coin:
+        _negative_cache[coingecko_id] = now
+        raise HTTPException(status_code=404, detail=f"No data for '{symbol}'")
+
     snapshot = AssetSnapshot(
         symbol=symbol.upper(),
         name=symbol.capitalize(),
-        price_usd=coin.get("usd", 0.0),
-        change_24h_pct=coin.get("usd_24h_change", 0.0),
+        price_usd=coin.get("usd") or 0.0,
+        change_24h_pct=coin.get("usd_24h_change") or 0.0,
         market_cap_usd=coin.get("usd_market_cap"),
         source="coingecko",
         last_updated=datetime.now(timezone.utc).isoformat(),
     )
-    _cache[coingecko_id] = (snapshot, now)
+
+    if ai and settings.ai_provider != "none":
+        try:
+            ai_fields = await generate_summary(snapshot.model_dump())
+            snapshot = snapshot.model_copy(update=ai_fields)
+        except Exception as exc:
+            logging.getLogger(__name__).warning("AI summary failed: %s", exc)
+
+    _cache[cache_key] = (snapshot, now)
     return snapshot

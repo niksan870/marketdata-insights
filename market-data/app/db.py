@@ -87,6 +87,10 @@ async def seed_from_coingecko() -> None:
         logger.warning("Could not refresh coins list: %s — using cached data", exc)
         return
 
+    if not isinstance(data, list):
+        logger.warning("Unexpected coins list format: %s", type(data))
+        return
+
     with _lock:
         with _get_conn() as conn:
             conn.execute("DELETE FROM coins")
@@ -106,20 +110,24 @@ async def seed_from_coingecko() -> None:
 
 def suggest(query: str, limit: int = 10) -> list[dict]:
     q = query.lower()
-    results = []
+    matches = []
     for coin in coins_list:
-        if coin["symbol"].lower().startswith(q) or coin["name"].lower().startswith(q):
-            results.append(coin)
-            if len(results) >= limit:
-                break
-    return results
+        sym = coin["symbol"].lower()
+        name = coin["name"].lower()
+        if sym.startswith(q) or name.startswith(q):
+            exact = sym == q
+            matches.append((not exact, len(coin["name"]), coin))
+    matches.sort(key=lambda m: (m[0], m[1]))
+    return [m[2] for m in matches[:limit]]
 
 
 def resolve_id(symbol: str) -> str | None:
     """Resolve a symbol (e.g. 'BTC') to a CoinGecko ID (e.g. 'bitcoin').
-    Returns the first match by symbol, or None."""
+    Returns the match with the shortest name (canonical coin heuristic), or None."""
     upper = symbol.upper()
+    best = None
     for coin in coins_list:
         if coin["symbol"].upper() == upper:
-            return coin["id"]
-    return None
+            if best is None or len(coin["name"]) < len(best["name"]):
+                best = coin
+    return best["id"] if best else None

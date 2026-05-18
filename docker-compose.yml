@@ -25,6 +25,9 @@ services:
       - "8001:8001"
     environment:
       DB_PATH: /data/coins.db
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
     volumes:
       - market_data:/data
     healthcheck:
