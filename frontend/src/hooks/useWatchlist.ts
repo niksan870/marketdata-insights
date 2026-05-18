@@ -77,9 +77,9 @@ export function useWatchlist() {
   return {
     watchlist: data?.items ?? [],
     count: data?.count ?? 0,
-    limit: data?.limit ?? 5,
+    limit: data?.limit ?? 3,
     isLoading,
-    isFull: (data?.count ?? 0) >= (data?.limit ?? 5),
+    isFull: (data?.count ?? 0) >= (data?.limit ?? 3),
     addAsset,
     removeAsset,
   }

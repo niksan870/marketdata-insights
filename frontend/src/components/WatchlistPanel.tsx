@@ -16,8 +16,10 @@ function WatchlistEntry({ item, onRemove }: { item: WatchlistItem; onRemove: () 
   const { data } = useQuery({
     queryKey: ['market', item.coingecko_id || item.symbol],
     queryFn: async () => {
-      const idParam = item.coingecko_id ? `?id=${encodeURIComponent(item.coingecko_id)}` : ''
-      const resp = await fetch(`${API_URL}/api/asset/${item.symbol}${idParam}`, {
+      const params = new URLSearchParams()
+      if (item.coingecko_id) params.set('id', item.coingecko_id)
+      params.set('ai', 'true')
+      const resp = await fetch(`${API_URL}/api/asset/${item.symbol}?${params}`, {
         headers: { Authorization: `Bearer ${auth.user?.access_token}` },
       })
       if (!resp.ok) throw new Error('Failed to fetch')
@@ -26,7 +28,15 @@ function WatchlistEntry({ item, onRemove }: { item: WatchlistItem; onRemove: () 
     refetchInterval: 60_000,
   })
 
-  if (!data) return <div style={{ border: '1px solid #e5e7eb', borderRadius: '8px', padding: '1rem' }}>Loading {item.symbol}...</div>
+  if (!data) {
+    return (
+      <div className="bg-slate-800 border border-slate-700 rounded-xl p-5 animate-pulse">
+        <div className="h-4 bg-slate-700 rounded w-24 mb-3"></div>
+        <div className="h-6 bg-slate-700 rounded w-32 mb-2"></div>
+        <div className="h-4 bg-slate-700 rounded w-20"></div>
+      </div>
+    )
+  }
 
   return <AssetCard data={data} onRemove={onRemove} />
 }
@@ -34,19 +44,14 @@ function WatchlistEntry({ item, onRemove }: { item: WatchlistItem; onRemove: () 
 export default function WatchlistPanel({ watchlist, onRemove }: Props) {
   if (watchlist.length === 0) {
     return (
-      <p style={{ color: '#6b7280', fontStyle: 'italic', marginBottom: '1.5rem' }}>
+      <p className="text-slate-500 italic mb-6">
         No assets in your watchlist. Search for a symbol to get started.
       </p>
     )
   }
 
   return (
-    <div style={{
-      display: 'grid',
-      gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-      gap: '1rem',
-      marginBottom: '1.5rem',
-    }}>
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4 mb-6">
       {watchlist.map((item) => (
         <WatchlistEntry
           key={item.coingecko_id || item.symbol}

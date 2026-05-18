@@ -62,147 +62,122 @@ export default function SearchPage() {
     : false
 
   return (
-    <div style={{ padding: '2rem', maxWidth: '800px', margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-        <h1 style={{ margin: 0 }}>Market Insights</h1>
-        <button onClick={async () => {
-          await auth.removeUser()
-          window.location.href = `${import.meta.env.VITE_KEYCLOAK_URL}/realms/${import.meta.env.VITE_KEYCLOAK_REALM}/protocol/openid-connect/logout?post_logout_redirect_uri=${encodeURIComponent(window.location.origin)}&client_id=${import.meta.env.VITE_KEYCLOAK_CLIENT_ID}`
-        }}>Sign Out</button>
-      </div>
+    <div className="min-h-screen">
+      {/* Header */}
+      <header className="sticky top-0 z-20 bg-slate-900/80 backdrop-blur border-b border-slate-800">
+        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
+          <h1 className="text-xl font-bold text-white tracking-tight">Market Insights</h1>
+          <button
+            onClick={() => auth.signoutRedirect()}
+            className="text-sm text-slate-400 hover:text-white transition-colors cursor-pointer"
+          >
+            Sign Out
+          </button>
+        </div>
+      </header>
 
-      <h2 style={{ fontSize: '1.1rem', marginBottom: '0.75rem' }}>
-        Watchlist ({count}/{limit})
-      </h2>
+      <main className="max-w-5xl mx-auto px-6 py-8">
+        {/* Watchlist header */}
+        <h2 className="text-lg font-semibold text-slate-200 mb-3 flex items-center gap-2">
+          Watchlist
+          <span className="text-xs font-medium bg-slate-700 text-slate-300 px-2 py-0.5 rounded-full">
+            {count}/{limit}
+          </span>
+        </h2>
 
-      <WatchlistPanel
-        watchlist={watchlist}
-        onRemove={(coingeckoId) => removeAsset.mutate(coingeckoId)}
-      />
-
-      {isFull && (
-        <p style={{ color: '#b45309', background: '#fef3c7', padding: '0.5rem 0.75rem', borderRadius: '4px', marginBottom: '1rem' }}>
-          Watchlist full ({count}/{limit}). Remove an asset to search for more.
-        </p>
-      )}
-
-      {/* Typeahead search */}
-      <div ref={wrapperRef} style={{ position: 'relative', marginBottom: '1.5rem' }}>
-        <input
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setDropdownOpen(true)
-          }}
-          onFocus={() => results.length > 0 && setDropdownOpen(true)}
-          placeholder="Search coins (e.g. eth, bitcoin, shib...)"
-          disabled={isFull}
-          style={{
-            width: '100%',
-            padding: '0.5rem',
-            fontSize: '1rem',
-            opacity: isFull ? 0.5 : 1,
-            boxSizing: 'border-box',
-          }}
+        <WatchlistPanel
+          watchlist={watchlist}
+          onRemove={(coingeckoId) => removeAsset.mutate(coingeckoId)}
         />
 
-        {dropdownOpen && (results.length > 0 || suggestLoading) && (
-          <div style={{
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            right: 0,
-            background: '#fff',
-            border: '1px solid #e5e7eb',
-            borderTop: 'none',
-            borderRadius: '0 0 8px 8px',
-            maxHeight: '300px',
-            overflowY: 'auto',
-            zIndex: 10,
-            boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-          }}>
-            {suggestLoading && results.length === 0 && (
-              <div style={{ padding: '0.75rem', color: '#6b7280' }}>Searching...</div>
-            )}
-            {results.map((coin) => {
-              const sym = coin.symbol.toUpperCase()
-              const inWatchlist = watchlist.some((item) => item.coingecko_id === coin.id)
-              return (
-                <div
-                  key={coin.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '0.5rem 0.75rem',
-                    cursor: 'pointer',
-                    borderBottom: '1px solid #f3f4f6',
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = '#f9fafb')}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = '')}
-                >
-                  <div
-                    onClick={() => selectCoin(coin.symbol, coin.id)}
-                    style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-                  >
-                    <span style={{ fontWeight: 600, minWidth: '60px' }}>{sym}</span>
-                    <span style={{ color: '#6b7280', fontSize: '0.9rem' }}>{coin.name}</span>
-                  </div>
-                  {!inWatchlist && !isFull && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        addFromDropdown(coin.symbol, coin.id)
-                      }}
-                      style={{
-                        background: 'none',
-                        border: '1px solid #d1d5db',
-                        borderRadius: '4px',
-                        padding: '0.2rem 0.5rem',
-                        cursor: 'pointer',
-                        fontSize: '0.85rem',
-                        color: '#2563eb',
-                        flexShrink: 0,
-                      }}
-                      title="Add to Watchlist"
-                    >
-                      + Add
-                    </button>
-                  )}
-                  {inWatchlist && (
-                    <span style={{ color: '#9ca3af', fontSize: '0.8rem', flexShrink: 0 }}>
-                      In watchlist
-                    </span>
-                  )}
-                </div>
-              )
-            })}
+        {isFull && (
+          <div className="mb-4 px-4 py-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 text-sm">
+            Watchlist full ({count}/{limit}). Remove an asset to search for more.
           </div>
         )}
-      </div>
 
-      {addAsset.isError && (
-        <p style={{ color: '#dc2626', background: '#fef2f2', padding: '0.5rem 0.75rem',
-                    borderRadius: '4px', marginBottom: '1rem' }}>
-          {addAsset.error?.message || 'Failed to add asset'}
-        </p>
-      )}
+        {/* Typeahead search */}
+        <div ref={wrapperRef} className="relative mb-6">
+          <input
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setDropdownOpen(true)
+            }}
+            onFocus={() => results.length > 0 && setDropdownOpen(true)}
+            placeholder="Search coins (e.g. eth, bitcoin, shib...)"
+            disabled={isFull}
+            className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-colors disabled:opacity-40"
+          />
 
-      {isFetching && <p>Loading...</p>}
+          {dropdownOpen && (results.length > 0 || suggestLoading) && (
+            <div className="absolute top-full left-0 right-0 bg-slate-800 border border-slate-700 border-t-0 rounded-b-lg max-h-72 overflow-y-auto z-10 shadow-xl shadow-black/30">
+              {suggestLoading && results.length === 0 && (
+                <div className="px-4 py-3 text-slate-500">Searching...</div>
+              )}
+              {results.map((coin) => {
+                const sym = coin.symbol.toUpperCase()
+                const inWatchlist = watchlist.some((item) => item.coingecko_id === coin.id)
+                return (
+                  <div
+                    key={coin.id}
+                    className="flex items-center justify-between px-4 py-2.5 cursor-pointer border-b border-slate-700/50 hover:bg-slate-700/50 transition-colors"
+                  >
+                    <div
+                      onClick={() => selectCoin(coin.symbol, coin.id)}
+                      className="flex-1 flex items-center gap-3"
+                    >
+                      <span className="font-semibold text-white min-w-[60px]">{sym}</span>
+                      <span className="text-slate-400 text-sm">{coin.name}</span>
+                    </div>
+                    {!inWatchlist && !isFull && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          addFromDropdown(coin.symbol, coin.id)
+                        }}
+                        className="text-xs font-medium text-cyan-400 border border-cyan-500/30 rounded px-2 py-1 hover:bg-cyan-500/10 transition-colors cursor-pointer shrink-0"
+                        title="Add to Watchlist"
+                      >
+                        + Add
+                      </button>
+                    )}
+                    {inWatchlist && (
+                      <span className="text-xs text-slate-500 shrink-0">In watchlist</span>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
 
-      {error && (
-        <p style={{ color: 'red' }}>Error: {error.message}</p>
-      )}
+        {addAsset.isError && (
+          <div className="mb-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
+            {addAsset.error?.message || 'Failed to add asset'}
+          </div>
+        )}
 
-      {data && !isFetching && (
-        <AssetCard
-          data={data}
-          onRemove={() => setSelected(null)}
-          showAdd={!alreadyInWatchlist && !isFull}
-          onAdd={() => selected && addAsset.mutate({ symbol: selected.symbol, coingeckoId: selected.coingeckoId })}
-          isAdding={addAsset.isPending}
-        />
-      )}
+        {isFetching && <p className="text-slate-400">Loading...</p>}
+
+        {error && (
+          <div className="mb-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
+            Error: {error.message}
+          </div>
+        )}
+
+        {data && !isFetching && (
+          <>
+            <AssetCard
+              data={data}
+              onRemove={() => setSelected(null)}
+              showAdd={!alreadyInWatchlist && !isFull}
+              onAdd={() => selected && addAsset.mutate({ symbol: selected.symbol, coingeckoId: selected.coingeckoId })}
+              isAdding={addAsset.isPending}
+            />
+          </>
+        )}
+      </main>
     </div>
   )
 }
