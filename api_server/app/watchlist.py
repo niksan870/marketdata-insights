@@ -7,7 +7,7 @@ from .db import add_to_watchlist, count_watchlist, get_watchlist, remove_from_wa
 
 router = APIRouter(prefix="/api/watchlist", tags=["watchlist"])
 
-LIMIT = 5
+LIMIT = 3
 
 
 def _response(user_id: str) -> dict:
