@@ -11,7 +11,7 @@ from tenacity import RetryError, retry, retry_if_exception, stop_after_attempt, 
 
 from .ai import generate_summary
 from .config import settings
-from .db import init_coins_db, resolve_id, seed_from_coingecko, suggest as db_suggest
+from .db import init_coins_db, resolve_coin, resolve_id, seed_from_coingecko, suggest as db_suggest
 
 logging.basicConfig(level=logging.INFO)
 
@@ -87,7 +87,8 @@ async def suggest(q: str = Query(min_length=2, max_length=50)):
 
 @app.get("/market/{symbol}", response_model=AssetSnapshot)
 async def get_snapshot(symbol: str, id: str | None = Query(None), ai: bool = Query(False)):
-    coingecko_id = id or resolve_id(symbol) or symbol.lower()
+    coin_info = resolve_coin(symbol, coingecko_id=id)
+    coingecko_id = id or (coin_info["id"] if coin_info else None) or resolve_id(symbol) or symbol.lower()
     cache_key = (coingecko_id, ai)
     now = time.time()
 
@@ -117,7 +118,7 @@ async def get_snapshot(symbol: str, id: str | None = Query(None), ai: bool = Que
 
     snapshot = AssetSnapshot(
         symbol=symbol.upper(),
-        name=symbol.capitalize(),
+        name=coin_info["name"] if coin_info else symbol.upper(),
         price_usd=coin.get("usd") or 0.0,
         change_24h_pct=coin.get("usd_24h_change") or 0.0,
         market_cap_usd=coin.get("usd_market_cap"),

@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timezone
 
 from .config import settings
 
@@ -56,11 +56,11 @@ def count_watchlist(user_id: str) -> int:
 def add_to_watchlist(user_id: str, symbol: str, coingecko_id: str | None = None) -> None:
     effective_id = coingecko_id or symbol.lower()
     conn = _get_conn()
-    if count_watchlist(user_id) >= 5:
-        raise ValueError("Watchlist is full (5/5)")
+    if count_watchlist(user_id) >= 10:
+        raise ValueError("Watchlist is full")
     conn.execute(
         "INSERT OR IGNORE INTO watchlist (user_id, symbol, coingecko_id, added_at) VALUES (?, ?, ?, ?)",
-        (user_id, symbol, effective_id, datetime.utcnow().isoformat()),
+        (user_id, symbol, effective_id, datetime.now(timezone.utc).isoformat()),
     )
     conn.commit()
 

@@ -26,7 +26,7 @@ async def add_symbol(symbol: str, coingecko_id: str | None = Query(None), user: 
     user_id = user["sub"]
 
     if count_watchlist(user_id) >= LIMIT:
-        raise HTTPException(status_code=400, detail="Watchlist is full (5/5)")
+        raise HTTPException(status_code=400, detail=f"Watchlist is full ({LIMIT}/{LIMIT})")
 
     # Validate symbol exists on CoinGecko via market-data service
     async with httpx.AsyncClient(timeout=10.0) as client:

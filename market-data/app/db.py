@@ -121,6 +121,23 @@ def suggest(query: str, limit: int = 10) -> list[dict]:
     return [m[2] for m in matches[:limit]]
 
 
+def resolve_coin(symbol: str, coingecko_id: str | None = None) -> dict | None:
+    """Resolve a symbol or CoinGecko ID to the full coin dict (id, symbol, name).
+    For symbol lookups, returns the match with the shortest name (canonical coin heuristic)."""
+    if coingecko_id:
+        for coin in coins_list:
+            if coin["id"] == coingecko_id:
+                return coin
+        return None
+    upper = symbol.upper()
+    best = None
+    for coin in coins_list:
+        if coin["symbol"].upper() == upper:
+            if best is None or len(coin["name"]) < len(best["name"]):
+                best = coin
+    return best
+
+
 def resolve_id(symbol: str) -> str | None:
     """Resolve a symbol (e.g. 'BTC') to a CoinGecko ID (e.g. 'bitcoin').
     Returns the match with the shortest name (canonical coin heuristic), or None."""
